@@ -175,3 +175,10 @@ def test_cli_bad_date_friendly_error(clip, capsys):
                   "--title", "X", "--date", "06/30/2026", "--skip-network"])
     assert exc.value.code == 1
     assert "ERROR" in capsys.readouterr().out
+
+
+def test_extract_clip(clip, tmp_path):
+    out = tmp_path / "sync.mp4"
+    pipeline.extract_clip(clip, center_sec=3.0, window_sec=2.0, output_path=out)
+    assert out.exists()
+    assert abs(format_duration(out) - 2.0) < 0.4

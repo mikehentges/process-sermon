@@ -121,6 +121,30 @@ def finalize_route():
     return jsonify(result)
 
 
+@app.post("/api/sync-clip")
+def sync_clip():
+    if not SESSION["input_path"]:
+        abort(404)
+    data = request.get_json(force=True)
+    temp = Path(CONFIG["temp_dir"]); temp.mkdir(parents=True, exist_ok=True)
+    out = temp / "sync_clip.mp4"
+    try:
+        pipeline.extract_clip(SESSION["input_path"],
+                              float(data["center_sec"]),
+                              float(data.get("window_sec", 12)), out)
+    except pipeline.PipelineError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(url="/api/sync-clip-media")
+
+
+@app.get("/api/sync-clip-media")
+def sync_clip_media():
+    path = Path(CONFIG["temp_dir"]) / "sync_clip.mp4"
+    if not path.exists():
+        abort(404)
+    return send_file(path, conditional=True)
+
+
 def main():
     load_saved_config()
     threading.Timer(1.0, lambda: webbrowser.open(f"http://127.0.0.1:{PORT}")).start()

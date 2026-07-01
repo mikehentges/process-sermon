@@ -86,3 +86,11 @@ def test_finalize_copies_preview(client, clip, monkeypatch):
     body = r.get_json()
     assert body["network_copied"] is False
     assert Path(body["local_path"]).exists()
+
+
+def test_sync_clip_endpoint(client, clip, monkeypatch):
+    import sermon_processor.server as srv
+    srv.SESSION["input_path"] = str(clip)
+    r = client.post("/api/sync-clip", json={"center_sec": 3.0, "window_sec": 2.0})
+    assert "url" in r.get_json()
+    assert client.get("/api/sync-clip-media").status_code == 200

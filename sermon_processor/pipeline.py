@@ -222,6 +222,20 @@ def process(job: SermonJob, progress_cb=None) -> Path:
     return preview
 
 
+def extract_clip(input_path, center_sec, window_sec, output_path):
+    """Extract a short window (video+audio) around center_sec for the live sync
+    tool. Fast seek (-ss before -i) is fine here — this is a disposable preview,
+    not the final trim, and re-encoding preserves the window's relative A/V
+    alignment, which is all that matters for judging lip-sync."""
+    start = max(0.0, center_sec - window_sec / 2)
+    run_cmd([
+        "ffmpeg", "-y", "-ss", str(start), "-i", input_path, "-t", str(window_sec),
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k",
+        output_path,
+    ], "Extracting sync clip")
+
+
 def finalize(preview_path, job: SermonJob, copy_network: bool, progress_cb=None) -> dict:
     """Copy the approved preview to the local Sermons folder; optionally to the share."""
     local_dir = Path(CONFIG["local_output_dir"])
