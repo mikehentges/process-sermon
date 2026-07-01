@@ -61,8 +61,12 @@ def title_graphic(tmp_path):
 def temp_config(tmp_path, monkeypatch, title_graphic):
     """Redirect all CONFIG paths into tmp so tests never touch home/network."""
     from sermon_processor.config import CONFIG
+    snapshot = dict(CONFIG)
     monkeypatch.setitem(CONFIG, "temp_dir", str(tmp_path / "temp"))
     monkeypatch.setitem(CONFIG, "local_output_dir", str(tmp_path / "out"))
     monkeypatch.setitem(CONFIG, "network_output_dir", str(tmp_path / "net"))
     monkeypatch.setitem(CONFIG, "config_file", str(tmp_path / "cfg.json"))
     monkeypatch.setitem(CONFIG, "title_graphic", str(title_graphic))
+    yield
+    CONFIG.clear()
+    CONFIG.update(snapshot)
