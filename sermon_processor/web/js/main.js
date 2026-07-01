@@ -15,7 +15,8 @@ api.health().then((h) => {
 });
 
 // Default date to today (browser-local).
-$("date").value = new Date().toISOString().slice(0, 10);
+const _today = new Date();
+$("date").value = `${_today.getFullYear()}-${String(_today.getMonth() + 1).padStart(2, "0")}-${String(_today.getDate()).padStart(2, "0")}`;
 
 function updateProcessEnabled() {
   $("processBtn").disabled = !(
