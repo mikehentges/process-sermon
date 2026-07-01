@@ -70,11 +70,21 @@ def test_negative_offset_produces_valid_output(clip, tmp_path):
     )
 
 
-def test_title_card_matches_source_resolution(clip, tmp_path):
+def test_title_card_matches_source_resolution(clip, tmp_path, monkeypatch):
+    from PIL import Image
+    from sermon_processor.config import CONFIG
+
+    # Graphic is deliberately a DIFFERENT size than the source clip (320x240)
+    # so this test actually exercises the resize-to-source-resolution behavior
+    # instead of passing coincidentally because both happened to match.
+    oversized_graphic = tmp_path / "oversized_title.png"
+    Image.new("RGB", (640, 480), (20, 40, 80)).save(oversized_graphic)
+    monkeypatch.setitem(CONFIG, "title_graphic", str(oversized_graphic))
+
     out = tmp_path / "card.mp4"
     pipeline.build_title_card("Test Title", "June 30, 2026", out, clip)
     assert out.exists()
-    assert resolution(out) == resolution(clip)   # (320, 240)
+    assert resolution(out) == resolution(clip)   # (320, 240), NOT the graphic's (640, 480)
     assert abs(format_duration(out) - 4.0) < 0.3
     assert has_audio(out) is False               # -an: silent card
 
