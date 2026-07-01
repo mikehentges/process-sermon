@@ -157,3 +157,21 @@ def test_cli_end_to_end(clip, tmp_path, capsys):
     out = Path(CONFIG["local_output_dir"]) / "2026-06-30_CLI_Test.mp4"
     assert out.exists()
     assert "Done" in capsys.readouterr().out
+
+
+def test_cli_bad_timestamp_friendly_error(clip, capsys):
+    from sermon_processor import cli
+    with pytest.raises(SystemExit) as exc:
+        cli.main([str(clip), "--start", "abc", "--end", "3",
+                  "--title", "X", "--skip-network"])
+    assert exc.value.code == 1
+    assert "ERROR" in capsys.readouterr().out
+
+
+def test_cli_bad_date_friendly_error(clip, capsys):
+    from sermon_processor import cli
+    with pytest.raises(SystemExit) as exc:
+        cli.main([str(clip), "--start", "0", "--end", "3",
+                  "--title", "X", "--date", "06/30/2026", "--skip-network"])
+    assert exc.value.code == 1
+    assert "ERROR" in capsys.readouterr().out

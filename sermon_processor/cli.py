@@ -29,13 +29,28 @@ def main(argv=None):
         print(f"ERROR: input file not found: {input_path}")
         sys.exit(1)
 
+    try:
+        start_sec = pipeline.timestamp_to_seconds(args.start)
+        end_sec = pipeline.timestamp_to_seconds(args.end)
+    except ValueError:
+        print(f"ERROR: invalid --start/--end time (got start={args.start!r}, "
+              f"end={args.end!r}). Use HH:MM:SS, MM:SS, or seconds.")
+        sys.exit(1)
+
+    date_iso = args.date or datetime.now().strftime("%Y-%m-%d")
+    try:
+        datetime.strptime(date_iso, "%Y-%m-%d")
+    except ValueError:
+        print(f"ERROR: invalid --date {date_iso!r}. Expected format: YYYY-MM-DD.")
+        sys.exit(1)
+
     job = pipeline.SermonJob(
         input_path=input_path,
-        start_sec=pipeline.timestamp_to_seconds(args.start),
-        end_sec=pipeline.timestamp_to_seconds(args.end),
+        start_sec=start_sec,
+        end_sec=end_sec,
         offset_ms=args.offset,
         title=args.title,
-        date_iso=args.date or datetime.now().strftime("%Y-%m-%d"),
+        date_iso=date_iso,
     )
     try:
         preview = pipeline.process(job, lambda m: print(f"  → {m}"))
