@@ -12,8 +12,8 @@ Usage:
 
 Optional flags:
     --offset <ms>       Audio offset in milliseconds (positive = delay audio,
-                        negative = advance audio). Overrides stored value.
-    --no-auto-offset    Skip stream-offset detection, use stored value only.
+                        negative = advance audio). Normally unnecessary — the
+                        accurate trim keeps audio and video aligned.
     --skip-network      Skip copying to network drive.
     --keep-temp         Keep intermediate temp files for debugging.
 """
@@ -67,8 +67,9 @@ CONFIG = {
     # Encoding speed (ultrafast/fast/medium/slow — faster = slightly larger file)
     "encode_preset": "fast",
 
-    # Stored audio offset from last successful detection (milliseconds)
-    # Updated automatically — you can also set this manually
+    # Manual audio offset fallback (milliseconds). Normally 0 — the accurate
+    # trim keeps A/V aligned. Set this (or pass --offset) only if a specific
+    # camera/capture setup has a known constant audio delay.
     "default_audio_offset_ms": 0,
 
     # Path where settings persist across runs
@@ -138,63 +139,38 @@ def timestamp_to_seconds(ts: str) -> float:
     return parts[0]
 
 
-def detect_audio_offset(video_path: Path) -> float:
-    """
-    Detect audio/video sync offset by comparing audio and video stream
-    start times reported by ffprobe. Returns offset in milliseconds.
-
-    A positive result means the audio starts AFTER the video (audio lags).
-    A negative result means the audio starts BEFORE the video (audio leads).
-    """
-    result = run_cmd(
-        ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_streams", video_path],
-        "Reading stream timestamps (ffprobe)",
-        check=False
-    )
-
-    if result.returncode != 0:
-        print(f"    ffprobe failed — using stored offset ({CONFIG['default_audio_offset_ms']}ms)")
-        return CONFIG["default_audio_offset_ms"]
-
-    try:
-        streams = json.loads(result.stdout).get("streams", [])
-        video_start = next(
-            (float(s.get("start_time", 0)) for s in streams if s.get("codec_type") == "video"), None
-        )
-        audio_start = next(
-            (float(s.get("start_time", 0)) for s in streams if s.get("codec_type") == "audio"), None
-        )
-
-        if video_start is not None and audio_start is not None:
-            offset_ms = round((audio_start - video_start) * 1000, 1)
-            print(f"    Detected stream offset: {offset_ms:+.1f}ms (audio relative to video)")
-            return offset_ms
-
-    except (json.JSONDecodeError, StopIteration, ValueError):
-        pass
-
-    print(f"    Could not parse stream data — using stored offset ({CONFIG['default_audio_offset_ms']}ms)")
-    return CONFIG["default_audio_offset_ms"]
-
-
 def trim_video(input_path: Path, start_ts: str, end_ts: str, output_path: Path):
     """
-    Trim the raw recording to the sermon window using stream copy
-    (no re-encode, so this is very fast).
+    Trim the raw recording to the sermon window.
+
+    Uses an *accurate* seek (-ss AFTER -i) plus a re-encode so audio and video
+    are cut at exactly the same instant. A stream-copy trim (-c copy) can only
+    start video on a keyframe — these recordings only have a keyframe every
+    ~4 seconds, so copy-trimming left the audio and video misaligned by a
+    variable 30-50ms depending on where the start time landed. That was the
+    real source of the "sync is different on every recording" problem.
+    Re-encoding the cut keeps the two streams locked together (verified at
+    0ms offset on real recordings).
     """
     start_sec = timestamp_to_seconds(start_ts)
     end_sec   = timestamp_to_seconds(end_ts)
     duration  = end_sec - start_sec
 
+    crf    = CONFIG["output_crf"]
+    preset = CONFIG["encode_preset"]
+
+    # NB: no -avoid_negative_ts here — it shifts the audio and video streams
+    # by different amounts and reintroduces a ~21ms offset. Plain accurate
+    # seek + re-encode leaves both streams starting at exactly 0.000s.
     run_cmd([
         "ffmpeg", "-y",
-        "-ss", str(start_sec),
         "-i", input_path,
+        "-ss", str(start_sec),
         "-t", str(duration),
-        "-c", "copy",
-        "-avoid_negative_ts", "1",
+        "-c:v", "libx264", "-crf", str(crf), "-preset", preset,
+        "-c:a", "aac", "-b:a", "192k",
         output_path,
-    ], f"Trimming sermon segment ({start_ts} → {end_ts})")
+    ], f"Trimming sermon segment ({start_ts} → {end_ts}, accurate cut)")
 
 
 def apply_audio_offset(input_path: Path, offset_ms: float, output_path: Path):
@@ -385,9 +361,9 @@ def main():
     parser.add_argument("--end",           required=True, help="Sermon end   (HH:MM:SS)")
     parser.add_argument("--title",         required=True, help="Sermon title (use quotes)")
     parser.add_argument("--offset",        type=float, default=None,
-                        help="Audio offset in ms — overrides auto-detection")
-    parser.add_argument("--no-auto-offset", action="store_true",
-                        help="Skip auto-detection, use stored/provided offset only")
+                        help="Audio offset in ms (positive = delay audio, "
+                             "negative = advance audio). Normally not needed — "
+                             "the accurate trim keeps A/V aligned.")
     parser.add_argument("--skip-network",  action="store_true",
                         help="Skip copying to network drive")
     parser.add_argument("--keep-temp",     action="store_true",
@@ -417,19 +393,18 @@ def main():
 
     print_header(args, date_str)
 
-    # ── Step 1: Audio sync detection ─────────────────────────────────────────
-    print(f"\n[1/5] Detecting audio sync offset...")
+    # ── Step 1: Audio sync offset ────────────────────────────────────────────
+    print(f"\n[1/5] Determining audio sync offset...")
     if args.offset is not None:
         offset_ms = args.offset
         print(f"    Using provided offset: {offset_ms:+.1f}ms")
-    elif args.no_auto_offset:
-        offset_ms = CONFIG["default_audio_offset_ms"]
-        print(f"    Using stored offset: {offset_ms:+.1f}ms")
     else:
-        offset_ms = detect_audio_offset(input_path)
-        if offset_ms != CONFIG["default_audio_offset_ms"]:
-            CONFIG["default_audio_offset_ms"] = offset_ms
-            save_config()
+        offset_ms = CONFIG["default_audio_offset_ms"]
+        if offset_ms:
+            print(f"    Using stored offset: {offset_ms:+.1f}ms")
+        else:
+            print(f"    No correction — the accurate trim keeps audio/video aligned.")
+            print(f"    If a recording still looks off, re-run with --offset <ms>.")
 
     # ── Step 2: Trim ─────────────────────────────────────────────────────────
     print(f"\n[2/5] Trimming to sermon window...")
