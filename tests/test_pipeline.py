@@ -147,3 +147,13 @@ def test_finalize_writes_local_and_reports_network(clip):
     assert Path(result["local_path"]).exists()
     assert result["local_path"].endswith("2026-06-30_Grace_&_Peace.mp4")
     assert result["network_copied"] is False
+
+
+def test_cli_end_to_end(clip, tmp_path, capsys):
+    from sermon_processor.config import CONFIG
+    from sermon_processor import cli
+    cli.main([str(clip), "--start", "0", "--end", "3",
+              "--title", "CLI Test", "--date", "2026-06-30", "--skip-network"])
+    out = Path(CONFIG["local_output_dir"]) / "2026-06-30_CLI_Test.mp4"
+    assert out.exists()
+    assert "Done" in capsys.readouterr().out
