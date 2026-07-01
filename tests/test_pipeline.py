@@ -33,3 +33,10 @@ def test_probe_resolution_no_video_raises(tmp_path):
     ], check=True, capture_output=True)
     with pytest.raises(pipeline.PipelineError):
         pipeline.probe_resolution(audio)
+
+
+def test_trim_video_duration(clip, tmp_path):
+    out = tmp_path / "trimmed.mp4"
+    pipeline.trim_video(clip, 1.0, 4.0, out)
+    assert out.exists()
+    assert abs(format_duration(out) - 3.0) < 0.3

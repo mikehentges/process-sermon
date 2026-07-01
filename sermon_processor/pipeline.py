@@ -62,3 +62,19 @@ def timestamp_to_seconds(ts: str) -> float:
     if len(parts) == 2:
         return parts[0] * 60 + parts[1]
     return parts[0]
+
+
+def trim_video(input_path, start_sec, end_sec, output_path, progress_cb=None):
+    """Accurate trim: -ss AFTER -i + re-encode so audio and video cut at the same
+    instant. Stream-copy could only start on a keyframe (~every 4s), leaving a
+    variable 30-50ms A/V offset. No -avoid_negative_ts (it desyncs the streams)."""
+    duration = end_sec - start_sec
+    run_cmd([
+        "ffmpeg", "-y",
+        "-i", input_path,
+        "-ss", str(start_sec),
+        "-t", str(duration),
+        "-c:v", "libx264", "-crf", str(CONFIG["output_crf"]), "-preset", CONFIG["encode_preset"],
+        "-c:a", "aac", "-b:a", "192k",
+        output_path,
+    ], f"Trimming to sermon window ({start_sec:.1f}s → {end_sec:.1f}s)", progress_cb)
