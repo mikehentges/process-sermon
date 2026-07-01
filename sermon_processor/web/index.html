@@ -8,7 +8,67 @@
 </head>
 <body>
   <header><h1>Sermon Processor</h1><div id="ffmpegWarn" class="warn hidden"></div></header>
-  <main id="app"><p class="muted">Loading…</p></main>
+  <main id="app">
+    <section class="step">
+      <h2>1 · Pick recording</h2>
+      <div class="row">
+        <button id="pickBtn">Choose recording…</button>
+        <span id="fileName" class="muted">No file selected</span>
+      </div>
+    </section>
+
+    <section class="step" id="scrubStep">
+      <h2>2 · Start &amp; stop</h2>
+      <video id="video" controls preload="metadata"></video>
+      <div class="row" style="margin-top:12px">
+        <button class="secondary" id="back">◀ frame</button>
+        <button class="secondary" id="fwd">frame ▶</button>
+        <button id="setStart">Set start</button>
+        <span>Start: <span id="startLabel" class="readout">—</span></span>
+        <button id="setEnd">Set end</button>
+        <span>End: <span id="endLabel" class="readout">—</span></span>
+      </div>
+    </section>
+
+    <section class="step" id="syncStep">
+      <h2>3 · Sync (lip-match)</h2>
+      <p class="muted">Park the video on a clear talking moment, then load the sync clip.</p>
+      <button id="loadSync">Load sync clip</button>
+      <div id="syncArea" class="hidden" style="margin-top:12px">
+        <video id="syncVideo" muted loop controls></video>
+        <div class="row" style="margin-top:12px">
+          <span>Audio offset:</span>
+          <span id="syncReadout" class="readout">+0 ms</span>
+          <button class="secondary" id="syncReset">Reset to 0</button>
+        </div>
+        <input type="range" id="syncSlider" min="-250" max="250" step="5" value="0">
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>4 · Details</h2>
+      <div class="row">
+        <label>Title <input type="text" id="title" placeholder="Sermon title"></label>
+        <label>Date <input type="date" id="date"></label>
+      </div>
+    </section>
+
+    <section class="step">
+      <h2>5 · Process</h2>
+      <button id="processBtn" disabled>Process</button>
+      <div id="progress" class="muted" style="margin-top:12px"></div>
+    </section>
+
+    <section class="step hidden" id="reviewStep">
+      <h2>6 · Review &amp; finalize</h2>
+      <video id="reviewVideo" controls></video>
+      <div class="row" style="margin-top:12px">
+        <label><input type="checkbox" id="copyNetwork"> Copy to network share</label>
+        <button id="finalizeBtn">Approve &amp; finalize</button>
+      </div>
+      <div id="finalResult" class="muted" style="margin-top:12px"></div>
+    </section>
+  </main>
   <script type="module" src="/js/main.js"></script>
 </body>
 </html>
