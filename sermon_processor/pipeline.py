@@ -39,7 +39,7 @@ def _probe(path, entries, select=None) -> dict:
     cmd += ["-show_entries", entries, "-of", "json", str(path)]
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
-        raise PipelineError(f"Could not read media info for {path}:\n{result.stderr[-500:]}")
+        raise PipelineError(f"Could not read media info for {path}:\n{result.stderr[-1500:]}")
     return json.loads(result.stdout)
 
 
@@ -48,7 +48,10 @@ def probe_duration(path) -> float:
 
 
 def probe_resolution(path) -> tuple[int, int]:
-    s = _probe(path, "stream=width,height", "v:0")["streams"][0]
+    streams = _probe(path, "stream=width,height", "v:0")["streams"]
+    if not streams:
+        raise PipelineError(f"No video stream found in {path}")
+    s = streams[0]
     return (int(s["width"]), int(s["height"]))
 
 

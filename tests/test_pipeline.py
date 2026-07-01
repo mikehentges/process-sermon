@@ -23,3 +23,13 @@ def test_probe_helpers(clip):
 def test_run_cmd_raises_pipeline_error_on_failure():
     with pytest.raises(pipeline.PipelineError):
         pipeline.run_cmd(["ffmpeg", "-nonsense-flag"], "bad command")
+
+
+def test_probe_resolution_no_video_raises(tmp_path):
+    audio = tmp_path / "audio_only.m4a"
+    subprocess.run([
+        "ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+        "-c:a", "aac", str(audio),
+    ], check=True, capture_output=True)
+    with pytest.raises(pipeline.PipelineError):
+        pipeline.probe_resolution(audio)
