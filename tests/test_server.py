@@ -1,3 +1,6 @@
+import time
+from pathlib import Path
+
 import pytest
 
 
@@ -50,3 +53,36 @@ def test_set_params_updates_session(client):
 
 def test_video_requires_file(client):
     assert client.get("/api/video").status_code == 404
+
+
+def test_process_runs_in_background(client, clip, monkeypatch):
+    import sermon_processor.server as srv
+    srv.SESSION.update(input_path=str(clip), start_sec=0.0, end_sec=3.0,
+                       offset_ms=0, title="BG", date_iso="2026-06-30")
+
+    def fake_process(job, cb=None):
+        if cb: cb("Trimming")
+        out = Path(srv.CONFIG["temp_dir"]); out.mkdir(parents=True, exist_ok=True)
+        p = out / "preview.mp4"; p.write_bytes(b"fake"); return p
+    monkeypatch.setattr(srv.pipeline, "process", fake_process)
+
+    assert client.post("/api/process").get_json()["ok"] is True
+    for _ in range(50):
+        st = client.get("/api/progress").get_json()
+        if st["done"] or st["error"]:
+            break
+        time.sleep(0.05)
+    assert st["done"] is True
+    assert srv.SESSION["preview_path"].endswith("preview.mp4")
+
+
+def test_finalize_copies_preview(client, clip, monkeypatch):
+    import sermon_processor.server as srv
+    preview = Path(srv.CONFIG["temp_dir"]); preview.mkdir(parents=True, exist_ok=True)
+    pv = preview / "preview.mp4"; pv.write_bytes(clip.read_bytes())
+    srv.SESSION.update(preview_path=str(pv), start_sec=0.0, end_sec=3.0,
+                       offset_ms=0, title="Fin", date_iso="2026-06-30", input_path=str(clip))
+    r = client.post("/api/finalize", json={"copy_network": False})
+    body = r.get_json()
+    assert body["network_copied"] is False
+    assert Path(body["local_path"]).exists()

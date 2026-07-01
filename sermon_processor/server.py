@@ -69,6 +69,58 @@ def set_params():
     return jsonify(ok=True)
 
 
+JOB_STATE = {"running": False, "stage": "", "error": None, "done": False}
+
+
+def build_job() -> pipeline.SermonJob:
+    return pipeline.SermonJob(
+        input_path=Path(SESSION["input_path"]),
+        start_sec=float(SESSION["start_sec"]),
+        end_sec=float(SESSION["end_sec"]),
+        offset_ms=float(SESSION["offset_ms"]),
+        title=SESSION["title"],
+        date_iso=SESSION["date_iso"],
+    )
+
+
+def _run_process(job):
+    JOB_STATE.update(running=True, stage="Starting…", error=None, done=False)
+    try:
+        preview = pipeline.process(job, lambda m: JOB_STATE.update(stage=m))
+        SESSION["preview_path"] = str(preview)
+        JOB_STATE.update(running=False, done=True, stage="Done")
+    except Exception as e:  # PipelineError or unexpected — surface plainly
+        JOB_STATE.update(running=False, error=str(e), stage="Failed")
+
+
+@app.post("/api/process")
+def process_route():
+    threading.Thread(target=_run_process, args=(build_job(),), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.get("/api/progress")
+def progress_route():
+    return jsonify(JOB_STATE)
+
+
+@app.get("/api/preview")
+def preview_route():
+    if not SESSION["preview_path"]:
+        abort(404)
+    return send_file(SESSION["preview_path"], conditional=True)  # Range/seek support
+
+
+@app.post("/api/finalize")
+def finalize_route():
+    copy_network = bool(request.get_json(force=True).get("copy_network", False))
+    try:
+        result = pipeline.finalize(Path(SESSION["preview_path"]), build_job(), copy_network)
+    except pipeline.PipelineError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(result)
+
+
 def main():
     load_saved_config()
     threading.Timer(1.0, lambda: webbrowser.open(f"http://127.0.0.1:{PORT}")).start()
