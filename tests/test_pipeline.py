@@ -2,7 +2,7 @@ import subprocess
 import pytest
 
 from sermon_processor import pipeline
-from tests.conftest import format_duration
+from tests.conftest import format_duration, audio_duration
 
 
 def test_timestamp_to_seconds():
@@ -40,3 +40,23 @@ def test_trim_video_duration(clip, tmp_path):
     pipeline.trim_video(clip, 1.0, 4.0, out)
     assert out.exists()
     assert abs(format_duration(out) - 3.0) < 0.3
+
+
+def test_offset_zero_copies(clip, tmp_path):
+    out = tmp_path / "same.mp4"
+    pipeline.apply_audio_offset(clip, 0, out)
+    assert out.read_bytes() == clip.read_bytes()
+
+
+def test_positive_offset_delays_audio(clip, tmp_path):
+    out = tmp_path / "delayed.mp4"
+    before = audio_duration(clip)
+    pipeline.apply_audio_offset(clip, 500, out)
+    assert audio_duration(out) - before > 0.3  # ~0.5s of leading silence added
+
+
+def test_negative_offset_produces_valid_output(clip, tmp_path):
+    out = tmp_path / "advanced.mp4"
+    pipeline.apply_audio_offset(clip, -120, out)
+    assert out.exists()
+    assert abs(format_duration(out) - format_duration(clip)) < 0.5

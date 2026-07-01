@@ -78,3 +78,34 @@ def trim_video(input_path, start_sec, end_sec, output_path, progress_cb=None):
         "-c:a", "aac", "-b:a", "192k",
         output_path,
     ], f"Trimming to sermon window ({start_sec:.1f}s → {end_sec:.1f}s)", progress_cb)
+
+
+def apply_audio_offset(input_path, offset_ms, output_path, progress_cb=None):
+    """Shift audio to correct sync. Positive = audio lags → delay audio (adelay).
+    Negative = audio leads → advance audio (two-input -itsoffset remap). Zero = copy."""
+    if offset_ms == 0:
+        if progress_cb:
+            progress_cb("No audio correction needed — copying")
+        shutil.copy2(input_path, output_path)
+        return
+
+    crf, preset = str(CONFIG["output_crf"]), CONFIG["encode_preset"]
+    if offset_ms > 0:
+        delay = int(offset_ms)
+        run_cmd([
+            "ffmpeg", "-y", "-i", input_path,
+            "-af", f"adelay={delay}|{delay}",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            output_path,
+        ], f"Delaying audio by {delay}ms", progress_cb)
+    else:
+        advance_sec = abs(offset_ms) / 1000.0
+        run_cmd([
+            "ffmpeg", "-y",
+            "-itsoffset", str(advance_sec), "-i", input_path,
+            "-i", input_path,
+            "-map", "1:v:0", "-map", "0:a:0",
+            "-c:v", "libx264", "-crf", crf, "-preset", preset,
+            "-c:a", "aac", "-b:a", "192k",
+            output_path,
+        ], f"Advancing audio by {abs(offset_ms):.0f}ms", progress_cb)
