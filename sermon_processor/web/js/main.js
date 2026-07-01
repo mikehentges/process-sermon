@@ -63,4 +63,54 @@ $("loadSync").addEventListener("click", async () => {
   await sync.initSync(sv.src, sv, $("syncSlider"), $("syncReadout"), $("syncReset"));
 });
 
+// 5 · Process
+$("processBtn").addEventListener("click", async () => {
+  await api.setParams({
+    start_sec: state.startSec,
+    end_sec: state.endSec,
+    offset_ms: sync.getOffsetMs(),
+    title: $("title").value.trim(),
+    date_iso: $("date").value,
+  });
+  $("processBtn").disabled = true;
+  $("progress").textContent = "Starting…";
+  await api.startProcess();
+  pollProgress();
+});
+
+function pollProgress() {
+  const timer = setInterval(async () => {
+    const st = await api.getProgress();
+    if (st.error) {
+      clearInterval(timer);
+      $("progress").textContent = "Error: " + st.error;
+      $("processBtn").disabled = false;
+      return;
+    }
+    $("progress").textContent = st.stage;
+    if (st.done) {
+      clearInterval(timer);
+      $("progress").textContent = "Done — review below.";
+      const rv = $("reviewVideo");
+      rv.src = "/api/preview?ts=" + Date.now();
+      rv.load();
+      $("reviewStep").classList.remove("hidden");
+      $("reviewStep").scrollIntoView({ behavior: "smooth" });
+    }
+  }, 1000);
+}
+
+// 6 · Finalize
+$("finalizeBtn").addEventListener("click", async () => {
+  $("finalizeBtn").disabled = true;
+  const res = await api.finalize($("copyNetwork").checked);
+  if (res.error) {
+    $("finalResult").textContent = "Error: " + res.error;
+    $("finalizeBtn").disabled = false;
+    return;
+  }
+  const net = res.network_copied ? "copied to network" : "not copied to network";
+  $("finalResult").textContent = `✓ Saved: ${res.local_path} (${net})`;
+});
+
 export { state, updateProcessEnabled };
