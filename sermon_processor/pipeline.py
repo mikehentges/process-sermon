@@ -109,3 +109,42 @@ def apply_audio_offset(input_path, offset_ms, output_path, progress_cb=None):
             "-c:a", "aac", "-b:a", "192k",
             output_path,
         ], f"Advancing audio by {abs(offset_ms):.0f}ms", progress_cb)
+
+
+def build_title_card(title, date_str, output_path, video_path, progress_cb=None):
+    """Composite title + date onto the graphic (Pillow), normalized to the source
+    resolution, then loop it into a silent 4-second clip."""
+    if progress_cb:
+        progress_cb("Rendering title card")
+    graphic = Path(CONFIG["title_graphic"])
+    if not graphic.exists():
+        raise PipelineError(f"Title graphic not found at {graphic}. "
+                            f"Set title_graphic to a valid path and retry.")
+
+    w, h = probe_resolution(video_path)
+    img = Image.open(graphic).convert("RGB").resize((w, h))
+    draw = ImageDraw.Draw(img)
+    try:
+        title_font = ImageFont.truetype(CONFIG["font_path"], CONFIG["title_font_size"])
+        date_font = ImageFont.truetype(CONFIG["font_path"], CONFIG["date_font_size"])
+    except OSError:
+        raise PipelineError(f"Font not found at {CONFIG['font_path']}. "
+                            f"Set font_path to a valid .ttf/.ttc and retry.")
+
+    for text, font, y in [(title, title_font, CONFIG["title_y_pos"]),
+                          (date_str, date_font, CONFIG["date_y_pos"])]:
+        bbox = draw.textbbox((0, 0), text, font=font)
+        tw = bbox[2] - bbox[0]
+        draw.text(((w - tw) / 2, h * y), text, fill=CONFIG["text_color"], font=font)
+
+    temp_dir = Path(CONFIG["temp_dir"])
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    png = temp_dir / "title_card_rendered.png"
+    img.save(png)
+
+    run_cmd([
+        "ffmpeg", "-y", "-loop", "1", "-i", str(png), "-t", "4",
+        "-c:v", "libx264", "-crf", str(CONFIG["output_crf"]), "-preset", CONFIG["encode_preset"],
+        "-pix_fmt", "yuv420p", "-r", "30", "-an",
+        output_path,
+    ], "Encoding title card", progress_cb)

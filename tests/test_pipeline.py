@@ -2,7 +2,7 @@ import subprocess
 import pytest
 
 from sermon_processor import pipeline
-from tests.conftest import format_duration, audio_duration, stream_start_time
+from tests.conftest import format_duration, audio_duration, stream_start_time, resolution, has_audio
 
 
 def test_timestamp_to_seconds():
@@ -68,3 +68,19 @@ def test_negative_offset_produces_valid_output(clip, tmp_path):
         f"expected video delayed relative to audio (v:0 > a:0), "
         f"got v:0={v_start} a:0={a_start}"
     )
+
+
+def test_title_card_matches_source_resolution(clip, tmp_path):
+    out = tmp_path / "card.mp4"
+    pipeline.build_title_card("Test Title", "June 30, 2026", out, clip)
+    assert out.exists()
+    assert resolution(out) == resolution(clip)   # (320, 240)
+    assert abs(format_duration(out) - 4.0) < 0.3
+    assert has_audio(out) is False               # -an: silent card
+
+
+def test_title_card_missing_graphic_raises(clip, tmp_path, monkeypatch):
+    from sermon_processor.config import CONFIG
+    monkeypatch.setitem(CONFIG, "title_graphic", str(tmp_path / "nope.jpg"))
+    with pytest.raises(pipeline.PipelineError, match="Title graphic not found"):
+        pipeline.build_title_card("T", "D", tmp_path / "card.mp4", clip)
