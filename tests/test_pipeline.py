@@ -121,3 +121,29 @@ def test_copy_to_network_copies_when_present(clip, tmp_path):
     Path(CONFIG["network_output_dir"]).mkdir(parents=True, exist_ok=True)
     assert pipeline.copy_to_network(clip) is True
     assert (Path(CONFIG["network_output_dir"]) / clip.name).exists()
+
+
+def _job(clip):
+    return pipeline.SermonJob(input_path=clip, start_sec=0.0, end_sec=3.0,
+                              offset_ms=0, title="Grace & Peace", date_iso="2026-06-30")
+
+
+def test_display_date_and_filename(clip):
+    job = _job(clip)
+    assert pipeline.display_date("2026-06-30") == "June 30, 2026"
+    assert pipeline.output_filename(job) == "2026-06-30_Grace_&_Peace.mp4"
+
+
+def test_process_produces_preview(clip):
+    preview = pipeline.process(_job(clip))
+    assert preview.exists()
+    assert abs(format_duration(preview) - 7.0) < 0.8   # 4s card + 3s body
+
+
+def test_finalize_writes_local_and_reports_network(clip):
+    from sermon_processor.config import CONFIG
+    preview = pipeline.process(_job(clip))
+    result = pipeline.finalize(preview, _job(clip), copy_network=False)
+    assert Path(result["local_path"]).exists()
+    assert result["local_path"].endswith("2026-06-30_Grace_&_Peace.mp4")
+    assert result["network_copied"] is False

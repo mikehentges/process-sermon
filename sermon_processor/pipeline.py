@@ -187,3 +187,48 @@ def copy_to_network(file_path) -> bool:
         return False
     shutil.copy2(file_path, network_dir / Path(file_path).name)
     return True
+
+
+@dataclass
+class SermonJob:
+    input_path: Path
+    start_sec: float
+    end_sec: float
+    offset_ms: float
+    title: str
+    date_iso: str  # "YYYY-MM-DD"
+
+
+def display_date(date_iso: str) -> str:
+    return datetime.strptime(date_iso, "%Y-%m-%d").strftime("%B %-d, %Y")
+
+
+def output_filename(job: SermonJob) -> str:
+    safe = job.title.replace(" ", "_").replace("'", "").replace('"', "")
+    return f"{job.date_iso}_{safe}.mp4"
+
+
+def process(job: SermonJob, progress_cb=None) -> Path:
+    """Run the full pipeline into a preview file in temp_dir. Returns its path."""
+    temp = Path(CONFIG["temp_dir"])
+    temp.mkdir(parents=True, exist_ok=True)
+    trimmed, synced = temp / "01_trimmed.mp4", temp / "02_synced.mp4"
+    card, preview = temp / "03_title_card.mp4", temp / "preview.mp4"
+
+    trim_video(job.input_path, job.start_sec, job.end_sec, trimmed, progress_cb)
+    apply_audio_offset(trimmed, job.offset_ms, synced, progress_cb)
+    build_title_card(job.title, display_date(job.date_iso), card, job.input_path, progress_cb)
+    concatenate_videos(card, synced, preview, progress_cb)
+    return preview
+
+
+def finalize(preview_path, job: SermonJob, copy_network: bool, progress_cb=None) -> dict:
+    """Copy the approved preview to the local Sermons folder; optionally to the share."""
+    local_dir = Path(CONFIG["local_output_dir"])
+    local_dir.mkdir(parents=True, exist_ok=True)
+    dest = local_dir / output_filename(job)
+    if progress_cb:
+        progress_cb(f"Saving to {dest}")
+    shutil.copy2(preview_path, dest)
+    network_copied = copy_to_network(dest) if copy_network else False
+    return {"local_path": str(dest), "network_copied": network_copied}
