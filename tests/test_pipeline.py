@@ -2,7 +2,7 @@ import subprocess
 import pytest
 
 from sermon_processor import pipeline
-from tests.conftest import format_duration, audio_duration
+from tests.conftest import format_duration, audio_duration, stream_start_time
 
 
 def test_timestamp_to_seconds():
@@ -60,3 +60,11 @@ def test_negative_offset_produces_valid_output(clip, tmp_path):
     pipeline.apply_audio_offset(clip, -120, out)
     assert out.exists()
     assert abs(format_duration(out) - format_duration(clip)) < 0.5
+    # A negative offset must ADVANCE audio relative to video, i.e. video is
+    # delayed. So the video stream's start_time must be later than audio's.
+    v_start = stream_start_time(out, "v:0")
+    a_start = stream_start_time(out, "a:0")
+    assert v_start > a_start, (
+        f"expected video delayed relative to audio (v:0 > a:0), "
+        f"got v:0={v_start} a:0={a_start}"
+    )

@@ -102,8 +102,8 @@ def apply_audio_offset(input_path, offset_ms, output_path, progress_cb=None):
         advance_sec = abs(offset_ms) / 1000.0
         run_cmd([
             "ffmpeg", "-y",
-            "-itsoffset", str(advance_sec), "-i", input_path,
             "-i", input_path,
+            "-itsoffset", str(advance_sec), "-i", input_path,
             "-map", "1:v:0", "-map", "0:a:0",
             "-c:v", "libx264", "-crf", crf, "-preset", preset,
             "-c:a", "aac", "-b:a", "192k",

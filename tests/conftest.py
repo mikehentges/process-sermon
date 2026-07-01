@@ -43,6 +43,11 @@ def resolution(path: Path) -> tuple[int, int]:
     return (int(s["width"]), int(s["height"]))
 
 
+def stream_start_time(path: Path, select: str) -> float:
+    """start_time (seconds) of the selected stream (e.g. 'v:0' or 'a:0')."""
+    return float(_probe(path, "stream=start_time", select)["streams"][0]["start_time"])
+
+
 @pytest.fixture
 def clip(tmp_path):
     return make_clip(tmp_path / "in.mp4")
