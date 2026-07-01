@@ -148,3 +148,42 @@ def build_title_card(title, date_str, output_path, video_path, progress_cb=None)
         "-pix_fmt", "yuv420p", "-r", "30", "-an",
         output_path,
     ], "Encoding title card", progress_cb)
+
+
+def concatenate_videos(title_card, sermon, output_path, progress_cb=None):
+    """Add a silent audio track to the (silent) title card so stream layouts match,
+    then concat-demux title card + sermon into the final MP4 (+faststart)."""
+    temp_dir = Path(CONFIG["temp_dir"])
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    crf, preset = str(CONFIG["output_crf"]), CONFIG["encode_preset"]
+
+    tc_with_audio = temp_dir / "title_card_audio.mp4"
+    run_cmd([
+        "ffmpeg", "-y", "-i", title_card,
+        "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", "4", "-shortest",
+        tc_with_audio,
+    ], "Adding silent audio to title card", progress_cb)
+
+    concat_list = temp_dir / "concat_list.txt"
+    concat_list.write_text(
+        f"file '{tc_with_audio.resolve()}'\nfile '{Path(sermon).resolve()}'\n"
+    )
+    run_cmd([
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_list,
+        "-c:v", "libx264", "-crf", crf, "-preset", preset,
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+        output_path,
+    ], "Assembling final video", progress_cb)
+
+
+def copy_to_network(file_path) -> bool:
+    """Copy to the mounted share if reachable; return True if copied, False if skipped.
+    A missing share is a routine occurrence (Finder mount not connected), not an
+    error — warn and skip rather than raising."""
+    network_dir = Path(CONFIG["network_output_dir"])
+    if not network_dir.exists():
+        print(f"  Warning: network share not reachable at {network_dir} — skipping network copy.")
+        return False
+    shutil.copy2(file_path, network_dir / Path(file_path).name)
+    return True

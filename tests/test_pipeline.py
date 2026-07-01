@@ -1,4 +1,6 @@
 import subprocess
+from pathlib import Path
+
 import pytest
 
 from sermon_processor import pipeline
@@ -94,3 +96,28 @@ def test_title_card_missing_graphic_raises(clip, tmp_path, monkeypatch):
     monkeypatch.setitem(CONFIG, "title_graphic", str(tmp_path / "nope.jpg"))
     with pytest.raises(pipeline.PipelineError, match="Title graphic not found"):
         pipeline.build_title_card("T", "D", tmp_path / "card.mp4", clip)
+
+
+def test_concatenate_lengths_add(clip, tmp_path):
+    card = tmp_path / "card.mp4"
+    pipeline.build_title_card("T", "D", card, clip)          # ~4s, silent
+    body = tmp_path / "body.mp4"
+    pipeline.trim_video(clip, 0.0, 3.0, body)                # ~3s
+    out = tmp_path / "final.mp4"
+    pipeline.concatenate_videos(card, body, out)
+    assert out.exists()
+    assert has_audio(out) is True
+    assert abs(format_duration(out) - 7.0) < 0.6             # 4 + 3
+
+
+def test_copy_to_network_skips_when_absent(clip, tmp_path, monkeypatch):
+    from sermon_processor.config import CONFIG
+    monkeypatch.setitem(CONFIG, "network_output_dir", str(tmp_path / "no_such_share"))
+    assert pipeline.copy_to_network(clip) is False
+
+
+def test_copy_to_network_copies_when_present(clip, tmp_path):
+    from sermon_processor.config import CONFIG
+    Path(CONFIG["network_output_dir"]).mkdir(parents=True, exist_ok=True)
+    assert pipeline.copy_to_network(clip) is True
+    assert (Path(CONFIG["network_output_dir"]) / clip.name).exists()
