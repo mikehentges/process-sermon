@@ -56,8 +56,7 @@ echo "▶ Installing the '$COMMAND_NAME' CLI to $BIN_DIR..."
 mkdir -p "$BIN_DIR"
 cat > "$BIN_DIR/$COMMAND_NAME" <<EOF
 #!/bin/bash
-cd "$SCRIPT_DIR"
-exec uv run python -m sermon_processor.cli "\$@"
+exec env PYTHONPATH="$SCRIPT_DIR" uv run --project "$SCRIPT_DIR" python -m sermon_processor.cli "\$@"
 EOF
 chmod +x "$BIN_DIR/$COMMAND_NAME"
 
