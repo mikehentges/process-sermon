@@ -49,7 +49,10 @@ The app lives entirely in the `sermon_processor/` package:
   dependencies). `api.js` wraps `fetch` calls to the Flask endpoints,
   `format.js` holds small formatting helpers, `sync.js` drives the lip-sync
   step, `main.js` wires up the rest of the page (file picking, scrub/trim
-  controls, process/finalize flow).
+  controls, process/finalize flow). `sync.js`'s loop-wrap audio re-trigger
+  relies on the browser firing `seeking` when a looping `<video>` wraps —
+  browser-dependent behavior, validated on the operator's default browser;
+  re-validate if the default browser changes.
 
 ### Pipeline stages (`pipeline.py`)
 

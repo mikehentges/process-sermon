@@ -247,3 +247,9 @@ unchecked (app) until the positioning looks right, then you're done.
    sync step or elsewhere
 → Then re-run with a corrected `--offset` (CLI) or re-dial the slider in the
    app's sync step
+
+**Audio goes silent after the sync clip loops**
+→ The sync tool re-locks audio when the looping video wraps, relying on
+   browser behavior that varies. The app has been validated in the browser it
+   normally opens in. If you've switched default browsers and hit this, switch
+   back for the sync step — the rest of the app is unaffected.
