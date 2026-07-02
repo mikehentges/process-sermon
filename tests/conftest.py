@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -46,6 +47,19 @@ def resolution(path: Path) -> tuple[int, int]:
 def stream_start_time(path: Path, select: str) -> float:
     """start_time (seconds) of the selected stream (e.g. 'v:0' or 'a:0')."""
     return float(_probe(path, "stream=start_time", select)["streams"][0]["start_time"])
+
+
+def mean_volume_db(path: Path, start: float, duration: float) -> float:
+    """Mean audio volume (dBFS) of the window [start, start+duration) via ffmpeg's
+    volumedetect filter. True digital silence reads ~-91 dB; the 440Hz test tone
+    reads ~-24 dB — a huge, unambiguous margin for silence-vs-tone assertions."""
+    out = subprocess.run([
+        "ffmpeg", "-ss", str(start), "-t", str(duration), "-i", str(path),
+        "-af", "volumedetect", "-f", "null", "-",
+    ], capture_output=True, text=True).stderr
+    m = re.search(r"mean_volume:\s*(-?[\d.]+) dB", out)
+    assert m, f"volumedetect produced no mean_volume for {path}:\n{out[-1000:]}"
+    return float(m.group(1))
 
 
 @pytest.fixture

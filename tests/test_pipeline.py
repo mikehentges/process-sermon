@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 
 from sermon_processor import pipeline
-from tests.conftest import format_duration, audio_duration, stream_start_time, resolution, has_audio
+from tests.conftest import (
+    format_duration, audio_duration, stream_start_time, resolution, has_audio, mean_volume_db,
+)
 
 
 def test_timestamp_to_seconds():
@@ -160,17 +162,30 @@ def test_process_routes_synced_file_not_trimmed(clip):
     """Regression guard for stage-routing bugs: with offset_ms=0 (the only
     other process() test's value), synced == trimmed byte-for-byte, so a bug
     that concatenates the trimmed file instead of the synced one would be
-    undetectable. A non-zero offset makes the synced file's audio track
-    longer than the trimmed file's (adelay-prepended silence), which only
-    shows up in the final duration if concatenate_videos actually received
-    the synced file."""
+    undetectable. A non-zero offset makes concatenate_videos's re-encode
+    produce a byte-identical final container *duration* regardless of which
+    file it was given (verified empirically — the concat step's video stream
+    dictates the reported duration, so it cannot distinguish the two), so
+    instead we measure audio content: adelay=500 prepends 500ms of silence to
+    the sermon segment's audio, so the window just after the 4s title card
+    (t=4.05..4.15) is near-silent (~-91 dB) under correct routing but carries
+    the 440Hz test tone (~-24 dB) under buggy routing.
+    """
     job = pipeline.SermonJob(input_path=clip, start_sec=0.0, end_sec=3.0,
                              offset_ms=500, title="Grace & Peace", date_iso="2026-06-30")
     preview = pipeline.process(job)
     assert preview.exists()
-    # 4s (silent) title card + ~3.5s synced body (3s video/audio + 0.5s of
-    # adelay-added leading silence) ≈ 7.5s — vs ~7.0s for offset_ms=0.
-    assert abs(format_duration(preview) - 7.5) < 0.6
+    # Measured: ~-91 dB (silence) for correct routing (synced file, with its
+    # adelay-prepended silence, concatenated) vs ~-24 dB (tone) for buggy
+    # routing (trimmed file, with no leading silence, concatenated instead).
+    # -50 dB sits comfortably between the two with wide margin either way.
+    volume = mean_volume_db(preview, start=4.05, duration=0.10)
+    assert volume < -50, (
+        f"expected near-silence just after the title card (synced file's "
+        f"adelay-prepended 500ms should land here), got {volume} dB — "
+        f"suggests concatenate_videos received the trimmed file instead of "
+        f"the synced one"
+    )
 
 
 def test_finalize_writes_local_and_reports_network(clip):
