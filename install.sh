@@ -1,6 +1,7 @@
 #!/bin/bash
 # install.sh — One-time, repeatable install for the sermon processor.
-# Installs system dependencies and puts the `process-sermon` command on PATH.
+# Installs system dependencies, puts the `process-sermon` CLI on PATH, and
+# adds a double-click "Sermon Processor" launcher to the Desktop.
 # Safe to re-run (idempotent); re-running also updates the installed command.
 # Works on both Apple Silicon (/opt/homebrew) and Intel (/usr/local) Macs.
 
@@ -49,12 +50,24 @@ else
     echo "▶ uv already installed — skipping"
 fi
 
-# ── 4. Install the process-sermon command ─────────────────────────────────────
+# ── 4. Install the CLI shim + double-click launcher ───────────────────────────
 echo ""
-echo "▶ Installing the '$COMMAND_NAME' command to $BIN_DIR..."
+echo "▶ Installing the '$COMMAND_NAME' CLI to $BIN_DIR..."
 mkdir -p "$BIN_DIR"
-cp "$SCRIPT_DIR/process_sermon.py" "$BIN_DIR/$COMMAND_NAME"
+cat > "$BIN_DIR/$COMMAND_NAME" <<EOF
+#!/bin/bash
+cd "$SCRIPT_DIR"
+exec uv run python -m sermon_processor.cli "\$@"
+EOF
 chmod +x "$BIN_DIR/$COMMAND_NAME"
+
+echo "▶ Installing the double-click launcher to the Desktop..."
+LAUNCHER="$HOME/Desktop/Sermon Processor.command"
+sed "s|PROJECT_DIR_PLACEHOLDER|$SCRIPT_DIR|" "$SCRIPT_DIR/launch_sermon_app.command" > "$LAUNCHER"
+chmod +x "$LAUNCHER"
+
+echo "▶ Priming the Python environment (uv sync)..."
+( cd "$SCRIPT_DIR" && uv sync )
 
 # ── 5. Ensure ~/.local/bin is on PATH ─────────────────────────────────────────
 PATH_UPDATED=0
@@ -93,10 +106,9 @@ echo "  Next steps:"
 echo "  1. Copy your title card graphic to:"
 echo "       ~/SermonAssets/title_card_background.jpg"
 echo ""
-echo "  2. Run a test:"
-echo "       $COMMAND_NAME recording.mov \\"
-echo "           --start 00:18:34 --end 00:47:12 \\"
-echo "           --title \"Test Sermon\" --skip-network"
+echo "  2. Launch the app:"
+echo "       Double-click 'Sermon Processor' on your Desktop"
+echo "       (or run: $COMMAND_NAME <recording> --start .. --end .. --title \"..\")"
 echo ""
 echo "  3. Check the output in ~/Desktop/Sermons/"
 echo "═══════════════════════════════════════"
