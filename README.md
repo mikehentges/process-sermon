@@ -187,7 +187,9 @@ Optional:
 There is no automatic offset detection — audio sync is dialed in by ear/eye
 each time, either in the app's **Sync (lip-match)** step (drag the slider
 while the sync clip loops, watching for lips matching the audio) or via the
-CLI's `--offset` flag:
+CLI's `--offset` flag. Drag the slider positive (delay) if the sound arrives
+BEFORE the lips move, and negative (advance) if the sound arrives AFTER the
+lips move:
 
 ```bash
 # Delay audio by 320 milliseconds
@@ -209,8 +211,9 @@ on your graphic. Adjust `title_y_pos` and `date_y_pos` in
 `sermon_processor/config.py` (or in `~/.sermon_processor.json`, which
 overrides it):
 
+- `0.3` = 30% down from the top (shipped default for `title_y_pos`)
+- `0.35` = 35% down from the top (shipped default for `date_y_pos`)
 - `0.5` = vertical center of the frame
-- `0.72` = 72% down from the top (default — lower third area)
 - `0.85` = near the bottom
 
 Re-run with `--skip-network` (CLI) or leave "Copy to network share"
@@ -253,3 +256,9 @@ unchecked (app) until the positioning looks right, then you're done.
    browser behavior that varies. The app has been validated in the browser it
    normally opens in. If you've switched default browsers and hit this, switch
    back for the sync step — the rest of the app is unaffected.
+
+**The Desktop "Sermon Processor" launcher stops working (window flashes an
+error and closes)**
+→ The launcher has the project folder's path baked in, so this usually means
+   the folder was moved or renamed. Re-run `bash install.sh` from the
+   project folder's new location to regenerate the launcher.

@@ -3,7 +3,7 @@
 // Mechanism: the muted <video> is the master clock — it plays natively and
 // smoothly. The sync clip's audio is decoded once into an AudioBuffer and
 // played through a BufferSource. Whenever the audio's playback position
-// drifts more than 30ms from `video.currentTime + offset` (including at each
+// drifts more than 30ms from `video.currentTime - offset` (including at each
 // loop wrap), the source is stopped and a fresh one is started at the
 // corrected position. Small offsets (<150ms) make the approximate lock
 // imperceptible to the operator dialing in sync.
@@ -67,7 +67,7 @@ function startSource(atPos) {
   srcPos = pos;
 }
 
-const desiredPos = () => video.currentTime + offsetSec;
+const desiredPos = () => video.currentTime - offsetSec;
 const currentPos = () => srcPos + (ctx.currentTime - srcStart);
 
 function resyncNow() {

@@ -20,7 +20,8 @@ $("date").value = `${_today.getFullYear()}-${String(_today.getMonth() + 1).padSt
 
 function updateProcessEnabled() {
   $("processBtn").disabled = !(
-    state.fileLoaded && state.startSec != null && state.endSec != null && $("title").value.trim()
+    state.fileLoaded && state.startSec != null && state.endSec != null &&
+    state.endSec > state.startSec && $("title").value.trim()
   );
 }
 $("title").addEventListener("input", updateProcessEnabled);
@@ -32,6 +33,11 @@ $("pickBtn").addEventListener("click", async () => {
   if (res.error) { alert(res.error); return; }
   state.fileLoaded = true;
   $("fileName").textContent = res.name;
+  state.startSec = null;
+  state.endSec = null;
+  $("startLabel").textContent = "—";
+  $("endLabel").textContent = "—";
+  $("reviewStep").classList.add("hidden");
   const v = $("video");
   v.src = "/api/video?ts=" + Date.now();
   v.load();

@@ -134,10 +134,43 @@ def test_display_date_and_filename(clip):
     assert pipeline.output_filename(job) == "2026-06-30_Grace_&_Peace.mp4"
 
 
+def test_output_filename_strips_quotes(clip):
+    job = pipeline.SermonJob(input_path=clip, start_sec=0.0, end_sec=3.0,
+                             offset_ms=0, title='Elder\'s "Q&A"', date_iso="2026-06-30")
+    assert pipeline.output_filename(job) == "2026-06-30_Elders_Q&A.mp4"
+
+
+def test_output_filename_sanitizes_slash_and_colon(clip):
+    # "/" would otherwise turn into a subdirectory separator on save.
+    job = pipeline.SermonJob(input_path=clip, start_sec=0.0, end_sec=3.0,
+                             offset_ms=0, title="Law/Gospel: Part 1", date_iso="2026-06-30")
+    name = pipeline.output_filename(job)
+    assert "/" not in name
+    assert ":" not in name
+    assert name == "2026-06-30_Law-Gospel-_Part_1.mp4"
+
+
 def test_process_produces_preview(clip):
     preview = pipeline.process(_job(clip))
     assert preview.exists()
     assert abs(format_duration(preview) - 7.0) < 0.8   # 4s card + 3s body
+
+
+def test_process_routes_synced_file_not_trimmed(clip):
+    """Regression guard for stage-routing bugs: with offset_ms=0 (the only
+    other process() test's value), synced == trimmed byte-for-byte, so a bug
+    that concatenates the trimmed file instead of the synced one would be
+    undetectable. A non-zero offset makes the synced file's audio track
+    longer than the trimmed file's (adelay-prepended silence), which only
+    shows up in the final duration if concatenate_videos actually received
+    the synced file."""
+    job = pipeline.SermonJob(input_path=clip, start_sec=0.0, end_sec=3.0,
+                             offset_ms=500, title="Grace & Peace", date_iso="2026-06-30")
+    preview = pipeline.process(job)
+    assert preview.exists()
+    # 4s (silent) title card + ~3.5s synced body (3s video/audio + 0.5s of
+    # adelay-added leading silence) ≈ 7.5s — vs ~7.0s for offset_ms=0.
+    assert abs(format_duration(preview) - 7.5) < 0.6
 
 
 def test_finalize_writes_local_and_reports_network(clip):
@@ -182,3 +215,4 @@ def test_extract_clip(clip, tmp_path):
     pipeline.extract_clip(clip, center_sec=3.0, window_sec=2.0, output_path=out)
     assert out.exists()
     assert abs(format_duration(out) - 2.0) < 0.4
+    assert has_audio(out) is True  # carrying audio is the clip's entire purpose

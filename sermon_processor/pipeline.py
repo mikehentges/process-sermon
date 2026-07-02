@@ -204,7 +204,8 @@ def display_date(date_iso: str) -> str:
 
 
 def output_filename(job: SermonJob) -> str:
-    safe = job.title.replace(" ", "_").replace("'", "").replace('"', "")
+    safe = (job.title.replace(" ", "_").replace("'", "").replace('"', "")
+            .replace("/", "-").replace(":", "-"))
     return f"{job.date_iso}_{safe}.mp4"
 
 
@@ -239,10 +240,13 @@ def extract_clip(input_path, center_sec, window_sec, output_path):
 def finalize(preview_path, job: SermonJob, copy_network: bool, progress_cb=None) -> dict:
     """Copy the approved preview to the local Sermons folder; optionally to the share."""
     local_dir = Path(CONFIG["local_output_dir"])
-    local_dir.mkdir(parents=True, exist_ok=True)
     dest = local_dir / output_filename(job)
     if progress_cb:
         progress_cb(f"Saving to {dest}")
-    shutil.copy2(preview_path, dest)
+    try:
+        local_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(preview_path, dest)
+    except OSError as e:
+        raise PipelineError(f"Could not save file to {dest}: {e}")
     network_copied = copy_to_network(dest) if copy_network else False
     return {"local_path": str(dest), "network_copied": network_copied}

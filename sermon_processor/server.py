@@ -95,6 +95,8 @@ def _run_process(job):
 
 @app.post("/api/process")
 def process_route():
+    if SESSION["end_sec"] <= SESSION["start_sec"]:
+        return jsonify(error="End time must be after start time"), 400
     threading.Thread(target=_run_process, args=(build_job(),), daemon=True).start()
     return jsonify(ok=True)
 

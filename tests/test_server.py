@@ -76,6 +76,15 @@ def test_process_runs_in_background(client, clip, monkeypatch):
     assert srv.SESSION["preview_path"].endswith("preview.mp4")
 
 
+def test_process_rejects_end_not_after_start(client, clip):
+    import sermon_processor.server as srv
+    srv.SESSION.update(input_path=str(clip), start_sec=10.0, end_sec=5.0,
+                       offset_ms=0, title="Bad", date_iso="2026-06-30")
+    r = client.post("/api/process")
+    assert r.status_code == 400
+    assert "End time must be after start time" in r.get_json()["error"]
+
+
 def test_finalize_copies_preview(client, clip, monkeypatch):
     import sermon_processor.server as srv
     preview = Path(srv.CONFIG["temp_dir"]); preview.mkdir(parents=True, exist_ok=True)
